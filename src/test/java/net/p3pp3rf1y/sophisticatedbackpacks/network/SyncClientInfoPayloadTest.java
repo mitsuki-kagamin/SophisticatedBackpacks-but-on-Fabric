@@ -1,5 +1,6 @@
 package net.p3pp3rf1y.sophisticatedbackpacks.network;
 
+import net.p3pp3rf1y.sophisticatedbackpacks.util.TestItems;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.NonNullList;
@@ -7,13 +8,14 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.config.IConfigSpec;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.util.thread.SidedThreadGroups;
+import net.p3pp3rf1y.sophisticatedbackpacks.util.TestThreadGroups;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.player.LocalPlayer;
+import net.p3pp3rf1y.sophisticatedbackpacks.client.network.ClientPayloadHandlers;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackStorage;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
@@ -47,7 +49,7 @@ class SyncClientInfoPayloadTest {
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
 		Bootstrap.validate();
-		ModItems.BACKPACK.get().builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 1).build());
+		TestItems.setMaxStackSize(ModItems.BACKPACK.get(), 1);
 		loadDefaultConfig(Config.SERVER_SPEC);
 	}
 
@@ -64,7 +66,7 @@ class SyncClientInfoPayloadTest {
 			TestPayloadContext testContext = createPayloadContext();
 			WrapperCaches caches = initializeCaches(testContext.heldWrapper());
 
-			SyncClientInfoPayload.handlePayload(new SyncClientInfoPayload(0, new RenderData(), 2), testContext.context());
+			ClientPayloadHandlers.onSyncClientInfo(new SyncClientInfoPayload(0, new RenderData(), 2), testContext.context());
 
 			assertInvalidated(testContext.heldWrapper(), caches);
 			assertHeldWrapper(testContext, 90);
@@ -77,7 +79,7 @@ class SyncClientInfoPayloadTest {
 			TestPayloadContext testContext = createPayloadContext();
 			WrapperCaches caches = initializeCaches(testContext.heldWrapper());
 
-			SyncClientInfoPayload.handlePayload(new SyncClientInfoPayload(0, new RenderData(), 0), testContext.context());
+			ClientPayloadHandlers.onSyncClientInfo(new SyncClientInfoPayload(0, new RenderData(), 0), testContext.context());
 
 			assertInvalidated(testContext.heldWrapper(), caches);
 			assertHeldWrapper(testContext, 108);
@@ -91,7 +93,7 @@ class SyncClientInfoPayloadTest {
 			Mockito.when(testContext.menu().getStorageWrapper()).thenReturn(testContext.heldWrapper());
 			WrapperCaches caches = initializeCaches(testContext.heldWrapper());
 
-			SyncClientInfoPayload.handlePayload(new SyncClientInfoPayload(0, new RenderData(), 0), testContext.context());
+			ClientPayloadHandlers.onSyncClientInfo(new SyncClientInfoPayload(0, new RenderData(), 0), testContext.context());
 
 			assertUnchanged(testContext.heldWrapper(), caches);
 			assertHeldWrapper(testContext, 108);
@@ -111,10 +113,10 @@ class SyncClientInfoPayloadTest {
 		storageUuids.add(menuUuid);
 		storageUuids.add(heldUuid);
 
-		Player player = Mockito.mock(Player.class);
+		LocalPlayer player = Mockito.mock(LocalPlayer.class);
 		Inventory inventory = Mockito.mock(Inventory.class);
 		BackpackContainer menu = Mockito.mock(BackpackContainer.class);
-		IPayloadContext context = Mockito.mock(IPayloadContext.class);
+		ClientPlayNetworking.Context context = Mockito.mock(ClientPlayNetworking.Context.class);
 		player.containerMenu = menu;
 		Mockito.when(context.player()).thenReturn(player);
 		Mockito.when(player.getInventory()).thenReturn(inventory);
@@ -156,7 +158,7 @@ class SyncClientInfoPayloadTest {
 		assertEquals(expectedInventorySize, resolvedHeldWrapper.getInventoryHandler().size());
 	}
 
-	private record TestPayloadContext(IPayloadContext context, BackpackContainer menu, ItemStack heldStack, IBackpackWrapper heldWrapper, UUID heldUuid) {
+	private record TestPayloadContext(ClientPlayNetworking.Context context, BackpackContainer menu, ItemStack heldStack, IBackpackWrapper heldWrapper, UUID heldUuid) {
 	}
 
 	private record WrapperCaches(Object inventory, Object settings, UpgradeHandler upgrades, Object inputOutput, Object upgradeProcessing) {
@@ -177,7 +179,7 @@ class SyncClientInfoPayloadTest {
 
 	private static void runOnServerThread(ThrowingRunnable runnable) throws Throwable {
 		AtomicReference<Throwable> thrown = new AtomicReference<>();
-		Thread thread = new Thread(SidedThreadGroups.SERVER, () -> {
+		Thread thread = new Thread(TestThreadGroups.SERVER, () -> {
 			try {
 				runnable.run();
 			} catch (Throwable t) {
